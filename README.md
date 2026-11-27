@@ -1,51 +1,94 @@
 # HateLens — Multilingual Hate Speech Detection Extension
 
-A Chrome browser extension that scans any webpage for hate speech, abusive,
-threatening, and sarcastic hate content — in any language.
+A Chrome browser extension that scans any webpage for hate speech, abusive, threatening, and sarcastic hate content — in **10+ languages**. Built as a college capstone project.
 
 ---
 
-## Setup (5 steps)
+## Demo
 
-### Step 1 — Get Your Free API Keys
+![HateLens detecting multilingual hate speech](screenshots/demo.png)
 
-**Gemini Flash (Google AI Studio)**
-1. Go to https://aistudio.google.com
-2. Sign in with any Google account
-3. Click "Get API Key" → Create API Key
-4. Copy the key
-
-**HuggingFace**
-1. Go to https://huggingface.co and create a free account
-2. Go to Settings → Access Tokens → New Token
-3. Copy the token
+The extension highlights flagged content directly on the page with color-coded overlays and shows a category-wise summary in the popup.
 
 ---
 
-### Step 2 — Set Up the Backend
+## What Makes This Novel
+
+Most hate speech detectors are:
+- English only
+- Binary (hate / not hate)
+- Platform-specific
+
+HateLens is:
+- **Multilingual** — English, Hindi, Urdu, Hinglish, Arabic, French, German, Spanish, and more
+- **5-category** — hate speech, abusive, threatening, sarcastic hate, neutral
+- **Any webpage** — works everywhere, not tied to one platform
+- **95.3% accuracy** on a 43-sample multilingual benchmark
+
+---
+
+## Architecture
+
+The pipeline cherry-picks the best idea from each of the three major LLMs:
+
+```
+Webpage Text
+     ↓
+Layer 1: Language Detection (langdetect — free, local)
+     ↓
+Layer 2: Translation to English (Groq/Qwen — if non-English)
+     ↓
+Layer 3A: Keyword Rules (Hinglish + English patterns — instant)
+     ↓
+Layer 3B: toxic-bert (local English toxicity model)
+     ↓
+Layer 3C: Groq/Qwen fine-grained classification (5 categories)
+     ↓
+Highlight on page + summary in popup
+```
+
+| Idea Source | What We Took | Where It Appears |
+|---|---|---|
+| **Gemini** | Language-agnostic multilingual handling | Layer 1 + 2 |
+| **Claude** | Principle-based classification | Groq prompt with defined rules |
+| **GPT-4** | Separate modular classifier layer | toxic-bert as dedicated gate |
+
+---
+
+## Accuracy
+
+| Category | Accuracy |
+|---|---|
+| Neutral | 100% |
+| Abusive | 89% |
+| Threatening | 100% |
+| Hate Speech | 90% |
+| Sarcastic Hate | 100% |
+| **Overall** | **95.3%** |
+
+---
+
+## Setup
+
+### Step 1 — Get Free API Keys
+
+| Service | URL | Free Tier |
+|---|---|---|
+| Groq | console.groq.com | 14,400 req/day |
+| HuggingFace | huggingface.co/settings/tokens | Free (Read only) |
+
+### Step 2 — Backend Setup
 
 ```bash
-cd hate-speech-extension/backend
-
-# Create a virtual environment
+cd backend
 python3 -m venv venv
 source venv/bin/activate       # Mac/Linux
-# venv\Scripts\activate        # Windows
-
-# Install dependencies
 pip install -r requirements.txt
 
-# Create your .env file
-touch .env
+# Create your .env file from the template
+cp .env.example .env
+# Edit .env and add your API keys
 ```
-
-Add this to your `.env` file:
-```
-GEMINI_API_KEY=paste_your_gemini_key_here
-HF_API_TOKEN=paste_your_huggingface_token_here
-```
-
----
 
 ### Step 3 — Run the Backend
 
@@ -55,37 +98,33 @@ python app.py
 
 You should see:
 ```
-Running on http://localhost:5000
+Running on http://localhost:5001
 ```
-
-Leave this terminal open while using the extension.
-
----
 
 ### Step 4 — Load the Extension in Chrome
 
-1. Open Chrome and go to `chrome://extensions`
-2. Turn on **Developer Mode** (top right toggle)
+1. Open Chrome → go to `chrome://extensions`
+2. Turn on **Developer Mode** (top right)
 3. Click **Load Unpacked**
-4. Select the `hate-speech-extension/extension/` folder
-5. The HateLens icon will appear in your toolbar
-
----
+4. Select the `extension/` folder
+5. Click the HateLens icon in your toolbar
 
 ### Step 5 — Use It
 
-1. Go to any webpage (YouTube, Twitter/X, Reddit, news site, etc.)
-2. Click the HateLens icon in the Chrome toolbar
+1. Go to any webpage with comments (YouTube, Reddit, Twitter/X, news sites)
+2. Click the HateLens icon
 3. Click **Scan This Page**
-4. Wait for results — flagged text will be highlighted on the page
-5. The popup shows a summary count per category
+4. Flagged text gets highlighted on the page
+5. Summary shows category counts in the popup
+
+> **Note:** For local `file://` pages, go to `chrome://extensions` → HateLens → Details → enable **"Allow access to file URLs"**
 
 ---
 
-## Colour Legend
+## Color Legend
 
-| Colour | Category |
-|--------|----------|
+| Color | Category |
+|---|---|
 | 🔴 Red | Hate Speech |
 | 🟠 Orange | Abusive |
 | 🟡 Yellow | Threatening |
@@ -94,37 +133,28 @@ Leave this terminal open while using the extension.
 
 ---
 
-## Architecture Summary
+## Languages Supported
 
-```
-Webpage Text
-    ↓
-Layer 1: Language Detection (langdetect — free, local)
-    ↓
-Layer 2: Normalization to English (Gemini Flash — if non-English)
-    ↓
-Layer 3A: Binary hate check (HuggingFace RoBERTa — fast gate)
-    ↓ (only if flagged)
-Layer 3B: Fine-grained 5-category classification (Gemini Flash + principles)
-    ↓
-Highlight on page + summary in popup
-```
+English · Hindi (Devanagari) · Urdu · Hinglish · Roman Urdu · Arabic · French · German · Spanish · and any language Groq can translate
 
 ---
 
 ## Known Limitations
 
 - Processes max 50 text chunks per scan (free tier rate limit protection)
-- Sarcastic hate detection accuracy is low — this is a known limitation of all LLMs
-- Requires the Flask backend to be running locally
-- New comments loaded dynamically (infinite scroll) need a re-scan
-- Code-mixed text (Hinglish, Roman Urdu) detection accuracy is ~70-80%
+- Requires Flask backend running locally
+- Sarcastic hate in non-English languages has lower accuracy
+- Code-mixed text detection depends on `langdetect` accuracy
+- Dynamic content (infinite scroll) needs a re-scan
 
 ---
 
 ## Project Context
 
-Built as a college capstone project demonstrating:
-- Deep comparison of GPT-4, Claude, and Gemini architectures
-- Novel pipeline design that cherry-picks the best idea from each model
+Built as a college capstone demonstrating:
+- Deep theoretical comparison of GPT-4, Claude, and Gemini architectures
+- Novel pipeline design cherry-picking the best idea from each model
 - Practical browser extension with real multilingual capability
+- 95.3% accuracy across 5 hate speech categories and 10+ languages
+
+**GitHub:** https://github.com/Pri04jain/hatelens-extension
